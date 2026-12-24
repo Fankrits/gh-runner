@@ -1,8 +1,10 @@
 name: Release
 
+# A tag publishes a release. A manual run builds and tests without publishing.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -10,46 +12,96 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-22.04, name: linux-x64 }
-          - { os: ubuntu-22.04-arm, name: linux-arm64 }
-          - { os: macos-15-intel, name: macos-x64 }
-          - { os: macos-latest, name: macos-arm64 }
-          - { os: windows-latest, name: windows-x64 }
-          - { os: windows-11-arm, name: windows-arm64 }
+          # musl gives static Linux binaries that also run on older systems.
+          - { os: ubuntu-latest, name: linux-x64, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, name: linux-arm64, target: aarch64-unknown-linux-musl }
+          - { os: macos-15-intel, name: macos-x64, target: x86_64-apple-darwin }
+          - { os: macos-latest, name: macos-arm64, target: aarch64-apple-darwin }
+          - { os: windows-latest, name: windows-x64, target: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, name: windows-arm64, target: aarch64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install
-      - run: cargo build --release --locked
+      - run: rustup target add ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo build --release --locked --target ${{ matrix.target }}
       - name: Package
         shell: bash
         run: |
           mkdir dist
+          out=target/${{ matrix.target }}/release
           if [[ "$RUNNER_OS" == "Windows" ]]; then
-            cp target/release/gh-runner.exe "dist/gh-runner-${{ matrix.name }}.exe"
+            cp "$out/gh-runner.exe" "dist/gh-runner-${{ matrix.name }}.exe"
           else
-            tar -C target/release -czf "dist/gh-runner-${{ matrix.name }}.tar.gz" gh-runner
+            tar -C "$out" -czf "dist/gh-runner-${{ matrix.name }}.tar.gz" gh-runner
           fi
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: dist/*
 
-  publish:
+  assemble:
     needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum gh-runner-* > SHA256SUMS
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/*
+
+  install-test:
+    needs: assemble
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04-arm, macos-latest, macos-15-intel, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_RUNNER_BASE_URL: http://127.0.0.1:8000
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - name: Install with install.sh
+        if: runner.os != 'Windows'
+        run: |
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory dist &
+          sleep 3
+          sh < install.sh
+          "$HOME/.local/bin/gh-runner" --version
+      - name: Install with install.ps1
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Start-Process python -ArgumentList '-m','http.server','8000','--bind','127.0.0.1','--directory','dist'
+          Start-Sleep 3
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          gh-runner --version
+          if ($LASTEXITCODE -ne 0) { throw 'gh-runner did not run' }
+
+  publish:
+    needs: install-test
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
+          name: dist
           path: dist
-          merge-multiple: true
-      - run: |
-          cd dist
-          sha256sum gh-runner-* > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

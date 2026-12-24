@@ -6,8 +6,26 @@ starts it, on Linux, macOS and Windows.
 
 ## Install
 
+Linux and macOS:
+
 ```bash
-cargo install --path .
+curl -fsSL https://raw.githubusercontent.com/Fankrits/gh-runner/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/Fankrits/gh-runner/main/install.ps1 | iex
+```
+
+Both installers check the SHA-256 of what they download. They need a published
+release; set `GH_RUNNER_VERSION` to pick one, or `GH_RUNNER_INSTALL_DIR` to
+change the folder.
+
+From source, with Rust installed:
+
+```bash
+cargo install --git https://github.com/Fankrits/gh-runner
 ```
 
 ## Quick start
