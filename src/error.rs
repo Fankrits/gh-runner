@@ -9,7 +9,8 @@ pub enum ApiError {
     #[error(
         "GitHub refused access to {path} (403): {message}\n\
          Needed: classic token `repo` (repository) or `admin:org` (organization); \
-         fine-grained token `Administration: write` or `Self-hosted runners: write`."
+         fine-grained token `Administration: write` or `Self-hosted runners: write`.\n\
+         With the GitHub CLI, organizations need: gh auth refresh -s admin:org"
     )]
     Forbidden { path: String, message: String },
 

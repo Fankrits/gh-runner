@@ -8,6 +8,7 @@ use super::{Scope, auth::Token, models::*};
 use crate::error::ApiError;
 
 pub const API_URL: &str = "https://api.github.com";
+const PAGE_SIZE: usize = 100;
 const API_VERSION: &str = "2026-03-10";
 const USER_AGENT: &str = concat!("gh-runner/", env!("CARGO_PKG_VERSION"));
 
@@ -77,6 +78,44 @@ impl GitHubClient {
             scope.api_path()
         );
         self.request(Method::GET, &path).await
+    }
+
+    /// Repositories where the user can add runners (admin, not archived),
+    /// most recently pushed first.
+    pub async fn admin_repositories(&self) -> Result<Vec<UserRepository>> {
+        let repositories: Vec<UserRepository> = self
+            .pages("user/repos?affiliation=owner,collaborator,organization_member&sort=pushed")
+            .await?;
+        Ok(repositories
+            .into_iter()
+            .filter(|r| r.permissions.admin && !r.archived)
+            .collect())
+    }
+
+    /// Organizations where the user is an owner.
+    pub async fn admin_organizations(&self) -> Result<Vec<String>> {
+        let memberships: Vec<OrgMembership> =
+            self.pages("user/memberships/orgs?state=active").await?;
+        Ok(memberships
+            .into_iter()
+            .filter(|m| m.role == "admin")
+            .map(|m| m.organization.login)
+            .collect())
+    }
+
+    /// Reads every page of a list endpoint. `path` must already have a query.
+    async fn pages<T: DeserializeOwned>(&self, path: &str) -> Result<Vec<T>> {
+        let mut all = Vec::new();
+        for page in 1.. {
+            let path = format!("{path}&per_page={PAGE_SIZE}&page={page}");
+            let items: Vec<T> = self.request(Method::GET, &path).await?;
+            let last = items.len() < PAGE_SIZE;
+            all.extend(items);
+            if last {
+                break;
+            }
+        }
+        Ok(all)
     }
 
     /// Used only when the downloads endpoint gives no checksum.

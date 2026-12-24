@@ -6,7 +6,7 @@ use anyhow::{Context, Result, bail, ensure};
 use futures_util::{StreamExt, stream};
 use serde::Serialize;
 
-use super::{AppContext, is_root, is_windows_admin, remove, scopes};
+use super::{AppContext, is_root, is_windows_admin, remove, scopes, wizard};
 use crate::{
     cli::CreateArgs,
     github::{GitHubClient, Scope, auth::Token, scope::is_segment},
@@ -44,15 +44,20 @@ pub struct Outcome {
 }
 
 pub async fn run(context: &AppContext, mut args: CreateArgs) -> Result<()> {
-    if args.targets.repos.is_empty() && args.targets.orgs.is_empty() {
-        prompt::wizard(&mut args)?;
+    preflight(&args).await?;
+    let ask = args.targets.repos.is_empty() && args.targets.orgs.is_empty();
+    ensure!(
+        !ask || prompt::interactive(),
+        "give at least one --repo OWNER/NAME or --org ORG"
+    );
+    let client = context.client()?;
+    if ask {
+        wizard::fill(&client, &mut args).await?;
     }
     let scopes = scopes(&args.targets)?;
     ensure!(!scopes.is_empty(), "no repository or organization given");
     validate(&args, &scopes)?;
-    preflight(&args).await?;
 
-    let client = context.client()?;
     let plans = plan(&client, context, &args, &scopes).await?;
     for p in &plans {
         eprintln!(

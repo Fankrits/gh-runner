@@ -35,6 +35,33 @@ pub struct Repository {
     pub private: bool,
 }
 
+/// A repository the token's user can see.
+#[derive(Debug, Deserialize)]
+pub struct UserRepository {
+    pub full_name: String,
+    pub private: bool,
+    pub archived: bool,
+    #[serde(default)]
+    pub permissions: Permissions,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct Permissions {
+    #[serde(default)]
+    pub admin: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct OrgMembership {
+    pub role: String,
+    pub organization: Organization,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Organization {
+    pub login: String,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Deprecation {
     pub registration_deprecates_at: Option<String>,

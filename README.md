@@ -42,7 +42,15 @@ gh-runner doctor --repo me/app
 gh-runner create --repo me/app --count 3
 ```
 
-Run `gh-runner create` with no options for a step-by-step wizard.
+Run `gh-runner create` with no options for a step-by-step wizard. It lists the
+repositories and organizations you administer; type to filter, press space to
+select and enter to confirm. You can also type a name yourself.
+
+To pick organizations with a GitHub CLI login, grant the scope once:
+
+```bash
+gh auth refresh -s admin:org
+```
 
 ## Commands
 

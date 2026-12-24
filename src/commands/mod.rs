@@ -6,6 +6,7 @@ pub mod list;
 pub mod logs;
 pub mod remove;
 pub mod service_control;
+pub mod wizard;
 
 use std::path::{Path, PathBuf};
 
