@@ -1,0 +1,98 @@
+# gh-runner
+
+Create and manage many GitHub Actions self-hosted runners with one command.
+It downloads the official runner, verifies its SHA-256, extracts, configures and
+starts it, on Linux, macOS and Windows.
+
+## Install
+
+```bash
+cargo install --path .
+```
+
+## Quick start
+
+```bash
+gh auth login
+```
+
+```bash
+gh-runner doctor --repo me/app
+```
+
+```bash
+gh-runner create --repo me/app --count 3
+```
+
+Run `gh-runner create` with no options for a step-by-step wizard.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `create --repo O/R [--count N]` | Repository runners (repeat `--repo` for several) |
+| `create --org ORG [--group G]` | Organization runners |
+| `list` | Local service state, GitHub state, version |
+| `start`, `stop`, `restart` | Control services: names, `--repo`, `--org` or `--all` |
+| `remove` | Stop, unregister and delete |
+| `logs NAME [-f]` | Show a runner's log |
+| `doctor` | Check the machine and token |
+| `completions SHELL` | Shell completion script |
+
+`create --help` lists every option, including `--labels`, `--dry-run`, `--yes`,
+`--no-service` and `--jobs`.
+
+GitHub has runners for repositories, organizations and enterprises, not for user
+accounts. For a personal account, pass each repository with `--repo`. Enterprise
+runners are not supported yet.
+
+## Token
+
+Looked up in this order: `--token-stdin`, `GH_TOKEN`, `GITHUB_TOKEN`,
+`gh auth token`, then a hidden prompt. It is never written to disk.
+
+| Token | Repository | Organization |
+|---|---|---|
+| Classic PAT | `repo` | `admin:org` (plus `repo` for private repos) |
+| Fine-grained PAT or GitHub App | Administration: write | Self-hosted runners: write |
+
+## Where things live
+
+| System | Default folder | Service | Needs |
+|---|---|---|---|
+| Linux | `~/.local/share/gh-runner` | systemd | `sudo` for services |
+| macOS | `~/actions-runners` | launchd | a logged-in user |
+| Windows | `C:\actions-runners` | Windows service | Administrator |
+
+Change it with `--root` or `GH_RUNNER_ROOT`. The path must not contain spaces.
+Each runner has its own folder and copy of the runner software.
+
+## Security
+
+- **Do not use self-hosted runners on public repositories.** A pull request can
+  run code on your machine. `create` refuses unless you pass `--allow-public`.
+- Runners under one OS user are **not isolated** from each other: they share
+  files, caches and Docker.
+- Downloads without a matching checksum are refused, and the registration token
+  is not passed on the command line.
+
+## Development
+
+```bash
+cargo fmt --check
+```
+
+```bash
+cargo clippy --all-targets -- -D warnings
+```
+
+```bash
+cargo test
+```
+
+Tests use a mocked GitHub API and a fake runner package. Service installation is
+not covered by them; try it on a private test repository.
+
+## Not yet
+
+Ephemeral (just-in-time) runners, enterprise scope, GitHub Enterprise Server.
