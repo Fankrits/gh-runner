@@ -1,9 +1,13 @@
 name: Release
 
-# A tag publishes a release. A manual run builds and tests without publishing.
+# A tag publishes a release. Changes to the installers or to this file, and
+# manual runs, build and test without publishing.
 on:
   push:
     tags: ["v*"]
+    # GitHub ignores the path filter for tags.
+    branches: [main]
+    paths: [install.sh, install.ps1, .github/workflows/release.yml]
   workflow_dispatch:
 
 permissions:
