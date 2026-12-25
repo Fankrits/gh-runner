@@ -63,6 +63,8 @@ gh auth refresh -s admin:org
 | `remove` | Stop, unregister and delete |
 | `logs NAME [-f]` | Show a runner's log |
 | `doctor` | Check the machine and token |
+| `update` | Download and install a newer version of `gh-runner` |
+| `uninstall` | Remove the `gh-runner` binary (optionally `--remove-cache`) |
 | `completions SHELL` | Shell completion script |
 
 `create --help` lists every option, including `--labels`, `--dry-run`, `--yes`,

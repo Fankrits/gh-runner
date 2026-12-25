@@ -45,6 +45,10 @@ pub enum Command {
     Doctor(Targets),
     /// Print a shell completion script.
     Completions { shell: Shell },
+    /// Download and install a newer version of gh-runner.
+    Update(UpdateArgs),
+    /// Remove the gh-runner binary from this machine.
+    Uninstall(UninstallArgs),
 }
 
 /// Where runners are registered.
@@ -171,4 +175,34 @@ pub struct LogsArgs {
 
     #[command(flatten)]
     pub targets: Targets,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct UpdateArgs {
+    /// Release tag to install, such as v0.3.0. Defaults to the latest release.
+    #[arg(long)]
+    pub version: Option<String>,
+
+    /// Show what would be updated, then stop.
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// Do not ask for confirmation.
+    #[arg(long, short)]
+    pub yes: bool,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct UninstallArgs {
+    /// Also delete the downloaded runner archive cache.
+    #[arg(long)]
+    pub remove_cache: bool,
+
+    /// Show what would be removed, then stop.
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// Do not ask for confirmation.
+    #[arg(long, short)]
+    pub yes: bool,
 }

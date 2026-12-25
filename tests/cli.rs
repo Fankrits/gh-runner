@@ -48,3 +48,30 @@ fn prints_completions() {
         .success()
         .stdout(contains("gh-runner"));
 }
+
+#[test]
+fn update_dry_run_shows_target_and_rejects_bad_tag() {
+    let root = tempfile::tempdir().unwrap();
+    gh_runner(root.path())
+        .args(["update", "--version", "v9.9.9", "--dry-run"])
+        .assert()
+        .success()
+        .stdout(contains("target version:  9.9.9"))
+        .stdout(contains("releases/download/v9.9.9/"));
+
+    gh_runner(root.path())
+        .args(["update", "--version", "bad-tag", "--dry-run"])
+        .assert()
+        .failure()
+        .stderr(contains("invalid version tag"));
+}
+
+#[test]
+fn uninstall_dry_run_succeeds_without_removing_anything() {
+    let root = tempfile::tempdir().unwrap();
+    gh_runner(root.path())
+        .args(["uninstall", "--dry-run"])
+        .assert()
+        .success()
+        .stdout(contains("binary:"));
+}

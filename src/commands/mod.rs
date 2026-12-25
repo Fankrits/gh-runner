@@ -6,6 +6,8 @@ pub mod list;
 pub mod logs;
 pub mod remove;
 pub mod service_control;
+pub mod uninstall;
+pub mod update;
 pub mod wizard;
 
 use std::path::{Path, PathBuf};
@@ -62,6 +64,8 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
         Command::Logs(args) => logs::run(&context, &args).await,
         Command::Doctor(targets) => doctor::run(&context, &targets).await,
         Command::Completions { .. } => unreachable!("handled above"),
+        Command::Update(args) => update::run(&args).await,
+        Command::Uninstall(args) => uninstall::run(&context, &args).await,
     }
 }
 
