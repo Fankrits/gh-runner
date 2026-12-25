@@ -306,7 +306,16 @@ async fn saves_used_actions_after_a_job() {
             .unwrap()
     };
 
-    assert!(run().success(), "a failed download must not fail the job");
+    // The runner starts hooks with `-e`, so any failing command could end it.
+    let locked = cache.join("locked");
+    fs::create_dir(&locked).unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let first = run();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(
+        first.success(),
+        "a problem in the cache must not fail the job"
+    );
     let saved = cache.join(format!("actions_checkout/{sha}.tar.gz"));
     assert!(saved.is_file());
     assert_eq!(fs::read_dir(cache.join("me_private")).unwrap().count(), 0);

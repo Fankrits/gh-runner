@@ -70,7 +70,8 @@ pub async fn run(context: &AppContext, mut args: CreateArgs) -> Result<()> {
     }
     eprintln!("folder: {}", context.root.display());
     let total: usize = plans.iter().map(|p| p.names.len()).sum();
-    let existing = instance::discover(&context.root)?.len();
+    // A damaged runner folder must not stop the creation of new ones.
+    let existing = instance::discover(&context.root).map_or(0, |all| all.len());
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
     if crowded(existing + total, cores) {
         eprintln!(
