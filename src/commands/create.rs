@@ -15,7 +15,7 @@ use crate::{
         configure::{self, Settings},
         download::{self, Package},
         extract,
-        instance::Instance,
+        instance::{self, Instance},
         platform::Platform,
     },
     service::{self, Action},
@@ -69,10 +69,19 @@ pub async fn run(context: &AppContext, mut args: CreateArgs) -> Result<()> {
         );
     }
     eprintln!("folder: {}", context.root.display());
+    let total: usize = plans.iter().map(|p| p.names.len()).sum();
+    let existing = instance::discover(&context.root)?.len();
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    if crowded(existing + total, cores) {
+        eprintln!(
+            "warning: {} runners will share {cores} CPU cores; builds that run at the same \
+             time will slow each other down",
+            existing + total
+        );
+    }
     if args.dry_run {
         return Ok(());
     }
-    let total: usize = plans.iter().map(|p| p.names.len()).sum();
     if !prompt::confirm(&format!("Create {total} runner(s)?"), args.yes)? {
         return Ok(());
     }
@@ -169,6 +178,12 @@ pub async fn plan(
         });
     }
     Ok(plans)
+}
+
+/// More than one runner per four cores. A single runner is never too many.
+// ponytail: rule of thumb for compile jobs; make it an option if it misleads.
+fn crowded(runners: usize, cores: usize) -> bool {
+    runners > 1 && runners * 4 > cores
 }
 
 fn hostname() -> String {
@@ -354,4 +369,16 @@ async fn start(client: &GitHubClient, instance: &Instance) -> Result<String> {
         tokio::time::sleep(ONLINE_DELAY).await;
     }
     Ok("started, not online yet (see `gh-runner logs`)".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn warns_only_when_cores_are_short() {
+        assert!(!crowded(1, 2));
+        assert!(!crowded(2, 8));
+        assert!(crowded(3, 10));
+    }
 }
