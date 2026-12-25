@@ -2,7 +2,7 @@
 //! No services are installed.
 #![cfg(unix)]
 
-use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+use std::{fs, os::unix::fs::PermissionsExt, path::Path, process};
 
 use clap::Parser;
 use gh_runner::{
@@ -244,4 +244,75 @@ async fn refuses_public_repositories_by_default() {
             .await
             .is_ok()
     );
+}
+
+/// Stands in for curl: records the URL and writes a small archive.
+const FAKE_CURL: &str = r#"#!/bin/sh
+while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done
+echo "$1" >> "$CURL_CALLS"
+case "$1" in *private*) exit 22;; esac
+cd "$(dirname "$0")" && tar -czf "$out" curl
+"#;
+
+#[tokio::test]
+async fn saves_used_actions_after_a_job() {
+    let server = mock_github(true, None).await;
+    let root = tempfile::tempdir().unwrap();
+    let (client, context) = setup(&server, root.path());
+    let args = arguments(&[]);
+    let plans = create::plan(&client, &context, &args, &scopes(&args.targets).unwrap())
+        .await
+        .unwrap();
+    let outcomes = create::apply(&client, &context, &args, &plans)
+        .await
+        .unwrap();
+    let dir = &outcomes[0].dir;
+    let cache = root.path().join(".cache/actions");
+    let hook = dir.join("cache-actions.sh");
+    assert_eq!(
+        fs::read_to_string(dir.join(".env")).unwrap(),
+        format!(
+            "ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE={}\nACTIONS_RUNNER_HOOK_JOB_COMPLETED={}\n",
+            cache.display(),
+            hook.display()
+        )
+    );
+
+    let sha = "a".repeat(40);
+    let line = |action: &str| {
+        format!(
+            "[2026-12-25 08:00:00Z INFO ActionManager] Check if action archive \
+             '{action}@{sha}' already exists in cache directory '/x'\n"
+        )
+    };
+    fs::create_dir(dir.join("_diag")).unwrap();
+    let log = line("actions/checkout") + &line("me/private") + &line("actions/checkout");
+    fs::write(dir.join("_diag/Worker_1.log"), log).unwrap();
+
+    let tools = tempfile::tempdir().unwrap();
+    let curl = tools.path().join("curl");
+    fs::write(&curl, FAKE_CURL).unwrap();
+    fs::set_permissions(&curl, fs::Permissions::from_mode(0o755)).unwrap();
+    let calls = tools.path().join("calls");
+    let run = || {
+        let path = format!("{}:{}", tools.path().display(), env!("PATH"));
+        process::Command::new("sh")
+            .arg("-e")
+            .arg(&hook)
+            .env("PATH", path)
+            .env("CURL_CALLS", &calls)
+            .env("ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE", &cache)
+            .status()
+            .unwrap()
+    };
+
+    assert!(run().success(), "a failed download must not fail the job");
+    let saved = cache.join(format!("actions_checkout/{sha}.tar.gz"));
+    assert!(saved.is_file());
+    assert_eq!(fs::read_dir(cache.join("me_private")).unwrap().count(), 0);
+
+    fs::remove_file(&calls).unwrap();
+    assert!(run().success());
+    let calls = fs::read_to_string(&calls).unwrap();
+    assert!(!calls.contains("actions/checkout"), "downloaded twice");
 }

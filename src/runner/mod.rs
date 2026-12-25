@@ -1,3 +1,4 @@
+pub mod action_cache;
 pub mod configure;
 pub mod download;
 pub mod extract;

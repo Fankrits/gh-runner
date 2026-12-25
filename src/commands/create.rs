@@ -11,6 +11,7 @@ use crate::{
     cli::CreateArgs,
     github::{GitHubClient, Scope, auth::Token, scope::is_segment},
     runner::{
+        action_cache,
         configure::{self, Settings},
         download::{self, Package},
         extract,
@@ -310,6 +311,7 @@ async fn set_up(
     let result = async {
         let (archive, destination) = (job.archive.clone(), dir.clone());
         tokio::task::spawn_blocking(move || extract::extract(&archive, &destination)).await??;
+        action_cache::install(&dir, &context.root.join(".cache/actions"))?;
         configure::register(&dir, job.scope, &settings, &job.token).await?;
         if let Err(error) = instance.save() {
             let token = client.remove_token(job.scope).await?;
