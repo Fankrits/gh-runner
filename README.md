@@ -95,6 +95,40 @@ Looked up in this order: `--token-stdin`, `GH_TOKEN`, `GITHUB_TOKEN`,
 Change it with `--root` or `GH_RUNNER_ROOT`. The path must not contain spaces.
 Each runner has its own folder and copy of the runner software.
 
+## Faster jobs
+
+A self-hosted runner keeps its disk between jobs, but `actions/checkout` deletes
+build output by default and `actions/cache` downloads it again from GitHub. Keep
+it on disk instead:
+
+```yaml
+steps:
+  - uses: actions/checkout@v7
+    with:
+      clean: false
+  # Delete everything git does not track, except build output.
+  - run: git clean -ffdx -e target -e node_modules
+  # Only GitHub's own machines need the remote cache.
+  - uses: Swatinem/rust-cache@v2
+    if: runner.environment == 'github-hosted'
+```
+
+- The same `if` works for `actions/cache`. For `setup-node` use
+  `cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}`.
+- Build releases without `clean: false`, so old output cannot reach users.
+- Each runner has its own workspace. The first job on each one is slow, and each
+  one needs disk space for its own build output.
+- To start fresh, stop the runner, delete its `_work` folder and start it again.
+- On Windows, antivirus scanning can slow builds. Consider a Dev Drive for `--root`.
+- More runners let more jobs run at once, but builds then share the CPU. Start
+  with one runner per four cores.
+
+On Linux and macOS, `create` also turns on the runner's action cache. After each
+job, a hook saves the public actions the job used in `<root>/.cache/actions`, and
+the next job reads them from disk. Copies are deleted after 30 days. To turn it
+off, delete the two lines that `create` added to `.env` in the runner folder and
+restart the runner. Runners made by an older version need `remove` and `create`.
+
 ## Security
 
 - **Do not use self-hosted runners on public repositories.** A pull request can
