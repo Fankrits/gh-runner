@@ -137,6 +137,12 @@ restart the runner. Runners made by an older version need `remove` and `create`.
   files, caches and Docker.
 - Downloads without a matching checksum are refused, and the registration token
   is not passed on the command line.
+- Releases after v0.2.0 are signed by the workflow that built them. To check a
+  file from the releases page:
+
+  ```bash
+  gh attestation verify gh-runner-linux-x64.tar.gz --repo Fankrits/gh-runner
+  ```
 
 ## Development
 
