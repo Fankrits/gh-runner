@@ -30,6 +30,12 @@ main() {
     if [ -n "${GH_RUNNER_BASE_URL:-}" ]; then
         base=$GH_RUNNER_BASE_URL
     elif [ -n "${GH_RUNNER_VERSION:-}" ]; then
+        case "$GH_RUNNER_VERSION" in
+            *'
+'*) fail "invalid GH_RUNNER_VERSION: $GH_RUNNER_VERSION" ;;
+        esac
+        printf '%s\n' "$GH_RUNNER_VERSION" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$' \
+            || fail "invalid GH_RUNNER_VERSION: $GH_RUNNER_VERSION"
         base=$releases/download/$GH_RUNNER_VERSION
     else
         base=$releases/latest/download
@@ -41,7 +47,7 @@ main() {
     curl -fsSL -o "$temp/$asset" "$base/$asset" || fail "cannot download $asset"
     curl -fsSL -o "$temp/SHA256SUMS" "$base/SHA256SUMS" || fail "cannot download SHA256SUMS"
 
-    expected=$(awk -v name="$asset" '$2 == name { print $1 }' "$temp/SHA256SUMS")
+    expected=$(awk -v name="$asset" '{ sub(/^\*/, "", $2); if ($2 == name) print $1 }' "$temp/SHA256SUMS")
     [ -n "$expected" ] || fail "no checksum published for $asset"
     if command -v sha256sum >/dev/null 2>&1; then
         actual=$(sha256sum "$temp/$asset")

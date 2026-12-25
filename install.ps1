@@ -23,7 +23,12 @@
 
     $releases = 'https://github.com/Fankrits/gh-runner/releases'
     $base = if ($env:GH_RUNNER_BASE_URL) { $env:GH_RUNNER_BASE_URL }
-        elseif ($env:GH_RUNNER_VERSION) { "$releases/download/$env:GH_RUNNER_VERSION" }
+        elseif ($env:GH_RUNNER_VERSION) {
+            if ($env:GH_RUNNER_VERSION -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?\z') {
+                throw "invalid GH_RUNNER_VERSION: $env:GH_RUNNER_VERSION"
+            }
+            "$releases/download/$env:GH_RUNNER_VERSION"
+        }
         else { "$releases/latest/download" }
     $dir = if ($env:GH_RUNNER_INSTALL_DIR) { $env:GH_RUNNER_INSTALL_DIR }
         else { Join-Path $env:LOCALAPPDATA 'Programs\gh-runner' }
@@ -36,7 +41,10 @@
         Invoke-WebRequest -UseBasicParsing "$base/$asset" -OutFile $download
         Invoke-WebRequest -UseBasicParsing "$base/SHA256SUMS" -OutFile $sums
 
-        $line = Get-Content $sums | Where-Object { ($_ -split '\s+')[1] -eq $asset }
+        $line = Get-Content $sums | Where-Object {
+            $parts = $_ -split '\s+'
+            $parts.Length -ge 2 -and $parts[1].TrimStart('*') -eq $asset
+        }
         if (-not $line) { throw "no checksum published for $asset" }
         $expected = ($line -split '\s+')[0]
         $actual = (Get-FileHash -Algorithm SHA256 $download).Hash

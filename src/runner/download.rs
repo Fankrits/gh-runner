@@ -1,6 +1,9 @@
 //! Fetches the runner package once and verifies it before use.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use anyhow::{Context, Result, bail, ensure};
 use futures_util::StreamExt;
@@ -73,6 +76,31 @@ fn version_of(filename: &str) -> Result<String> {
     }
 }
 
+/// Ensures downloads use HTTPS, permitting HTTP only for loopback test servers.
+fn validate_download_url(raw: &str) -> Result<reqwest::Url> {
+    let url = reqwest::Url::parse(raw).with_context(|| format!("invalid download URL `{raw}`"))?;
+    match url.scheme() {
+        "https" => Ok(url),
+        "http" if is_loopback_host(url.host_str()) => Ok(url),
+        scheme => bail!("refusing insecure download URL scheme `{scheme}`"),
+    }
+}
+
+fn is_loopback_host(host: Option<&str>) -> bool {
+    let Some(host) = host else {
+        return false;
+    };
+    if host.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    let bare = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(host);
+    bare.parse::<std::net::IpAddr>()
+        .is_ok_and(|ip| ip.is_loopback())
+}
+
 /// Returns the verified archive, downloading it only if the cache lacks it.
 pub async fn fetch(package: &Package, cache: &Path) -> Result<PathBuf> {
     let target = cache.join(&package.filename);
@@ -80,10 +108,23 @@ pub async fn fetch(package: &Package, cache: &Path) -> Result<PathBuf> {
         return Ok(target);
     }
     tokio::fs::create_dir_all(cache).await?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(cache, std::fs::Permissions::from_mode(0o700)).await?;
+    }
+    let url = validate_download_url(&package.url)?;
     let partial = cache.join(format!("{}.partial", package.filename));
 
     // A separate client: the download host must never receive the token.
-    let response = reqwest::get(&package.url)
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(30))
+        .timeout(Duration::from_secs(300))
+        .build()
+        .context("cannot build download client")?;
+    let response = client
+        .get(url)
+        .send()
         .await
         .and_then(reqwest::Response::error_for_status)
         .with_context(|| format!("cannot download {}", package.filename))?;
@@ -132,5 +173,17 @@ mod tests {
         }
         assert!(version_of("../actions-runner-2.0.0.zip").is_err());
         assert!(version_of("runner.exe").is_err());
+    }
+
+    #[test]
+    fn validates_download_urls() {
+        assert!(
+            validate_download_url("https://github.com/actions/runner/releases/a.tar.gz").is_ok()
+        );
+        assert!(validate_download_url("http://127.0.0.1:12345/a.tar.gz").is_ok());
+        assert!(validate_download_url("http://localhost:8080/a.tar.gz").is_ok());
+        assert!(validate_download_url("http://[::1]:8080/a.tar.gz").is_ok());
+        assert!(validate_download_url("http://example.com/a.tar.gz").is_err());
+        assert!(validate_download_url("file:///etc/passwd").is_err());
     }
 }
